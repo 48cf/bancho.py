@@ -330,6 +330,7 @@ class Score:
             n100=self.n100,
             n50=self.n50,
             nmiss=self.nmiss,
+            legacy_total_score=self.score,
         )
 
         result = app.usecases.performance.calculate_performances(

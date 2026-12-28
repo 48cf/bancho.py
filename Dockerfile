@@ -16,6 +16,11 @@ RUN poetry install --no-root
 RUN apt update && \
     apt install -y default-mysql-client redis-tools
 
+# rosu-pp-py built from rosu-pp's unreleased `pp-update` branch (0b0382bd).
+# Replace with a regular dependency once a release includes these changes.
+COPY vendor/ /tmp/vendor/
+RUN pip install --no-deps /tmp/vendor/*.whl && rm -rf /tmp/vendor
+
 # NOTE: done last to avoid re-run of previous steps
 COPY . .
 

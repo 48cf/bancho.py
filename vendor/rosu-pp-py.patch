@@ -1,0 +1,140 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 1866248..1b74881 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -15,8 +15,7 @@ crate-type = ["cdylib"]
+ [dependencies]
+ pyo3 = { version = "0.28", features = ["extension-module", "macros"] }
+ rosu-mods = { version = "0.4.0", default-features = false, features = ["serde"] }
+-rosu-pp = { version = "4.0.1", features = ["sync"] }
+-# rosu-pp = { git = "https://github.com/MaxOhn/rosu-pp", branch = "pp-update", features = ["sync"] }
++rosu-pp = { git = "https://github.com/MaxOhn/rosu-pp", rev = "0b0382bdd9ec535df3b1311e24206c62d964ca21", features = ["sync"] }
+ serde = { version = "1.0.203" }
+ 
+ [profile.release]
+diff --git a/pyproject.toml b/pyproject.toml
+index bbc6f9d..d50c48b 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -4,7 +4,7 @@ build-backend = "maturin"
+ 
+ [project]
+ name = "rosu-pp-py"
+-version = "4.0.2"
++version = "4.0.2+ppupdate.0b0382bd"
+ requires-python = ">=3.11"
+ description = "Difficulty and performance calculation for osu!"
+ classifiers = [
+diff --git a/src/attributes/difficulty.rs b/src/attributes/difficulty.rs
+index 38dc060..23af879 100644
+--- a/src/attributes/difficulty.rs
++++ b/src/attributes/difficulty.rs
+@@ -21,6 +21,7 @@ define_class! {
+         pub aim_top_weighted_slider_factor: f64?,
+         pub speed_top_weighted_slider_factor: f64?,
+         pub speed_note_count: f64?,
++        pub reading_difficult_note_count: f64?,
+         pub aim_difficult_strain_count: f64?,
+         pub speed_difficult_strain_count: f64?,
+         pub nested_score_per_object: f64?,
+@@ -63,6 +64,8 @@ impl From<OsuDifficultyAttributes> for PyDifficultyAttributes {
+             aim_top_weighted_slider_factor,
+             speed_top_weighted_slider_factor,
+             speed_note_count,
++            reading,
++            reading_difficult_note_count,
+             aim_difficult_strain_count,
+             speed_difficult_strain_count,
+             nested_score_per_object,
+@@ -93,6 +96,8 @@ impl From<OsuDifficultyAttributes> for PyDifficultyAttributes {
+             aim_top_weighted_slider_factor: Some(aim_top_weighted_slider_factor),
+             speed_top_weighted_slider_factor: Some(speed_top_weighted_slider_factor),
+             speed_note_count: Some(speed_note_count),
++            reading: Some(reading),
++            reading_difficult_note_count: Some(reading_difficult_note_count),
+             aim_difficult_strain_count: Some(aim_difficult_strain_count),
+             speed_difficult_strain_count: Some(speed_difficult_strain_count),
+             nested_score_per_object: Some(nested_score_per_object),
+@@ -225,6 +230,7 @@ impl TryFrom<PyDifficultyAttributes> for DifficultyAttributes {
+             aim_top_weighted_slider_factor,
+             speed_top_weighted_slider_factor,
+             speed_note_count,
++            reading_difficult_note_count,
+             aim_difficult_strain_count,
+             speed_difficult_strain_count,
+             nested_score_per_object,
+@@ -266,6 +272,8 @@ impl TryFrom<PyDifficultyAttributes> for DifficultyAttributes {
+                     Some(aim_top_weighted_slider_factor),
+                     Some(speed_top_weighted_slider_factor),
+                     Some(speed_note_count),
++                    Some(reading),
++                    Some(reading_difficult_note_count),
+                     Some(aim_difficult_strain_count),
+                     Some(speed_difficult_strain_count),
+                     Some(nested_score_per_object),
+@@ -289,6 +297,8 @@ impl TryFrom<PyDifficultyAttributes> for DifficultyAttributes {
+                     aim_top_weighted_slider_factor,
+                     speed_top_weighted_slider_factor,
+                     speed_note_count,
++                    reading,
++                    reading_difficult_note_count,
+                     aim_difficult_strain_count,
+                     speed_difficult_strain_count,
+                     nested_score_per_object,
+@@ -313,6 +323,8 @@ impl TryFrom<PyDifficultyAttributes> for DifficultyAttributes {
+                         aim_top_weighted_slider_factor,
+                         speed_top_weighted_slider_factor,
+                         speed_note_count,
++                        reading,
++                        reading_difficult_note_count,
+                         aim_difficult_strain_count,
+                         speed_difficult_strain_count,
+                         nested_score_per_object,
+diff --git a/src/attributes/performance.rs b/src/attributes/performance.rs
+index 2a89bfd..909d03b 100644
+--- a/src/attributes/performance.rs
++++ b/src/attributes/performance.rs
+@@ -19,6 +19,7 @@ define_class! {
+         pub pp_aim: f64?,
+         pub pp_flashlight: f64?,
+         pub pp_speed: f64?,
++        pub pp_reading: f64?,
+         pub pp_accuracy: f64?,
+         pub effective_miss_count: f64?,
+         pub speed_deviation: f64?,
+@@ -40,6 +41,7 @@ impl From<OsuPerformanceAttributes> for PyPerformanceAttributes {
+             pp_aim,
+             pp_flashlight,
+             pp_speed,
++            pp_reading,
+             effective_miss_count,
+             speed_deviation,
+             combo_based_estimated_miss_count,
+@@ -55,6 +57,7 @@ impl From<OsuPerformanceAttributes> for PyPerformanceAttributes {
+             pp_aim: Some(pp_aim),
+             pp_flashlight: Some(pp_flashlight),
+             pp_speed: Some(pp_speed),
++            pp_reading: Some(pp_reading),
+             effective_miss_count: Some(effective_miss_count),
+             speed_deviation,
+             combo_based_estimated_miss_count: Some(combo_based_estimated_miss_count),
+diff --git a/src/strains.rs b/src/strains.rs
+index e2855ad..c572511 100644
+--- a/src/strains.rs
++++ b/src/strains.rs
+@@ -34,6 +34,7 @@ impl From<OsuStrains> for PyStrains {
+             aim_no_sliders,
+             speed,
+             flashlight,
++            reading,
+         } = strains;
+ 
+         Self {
+@@ -43,6 +44,7 @@ impl From<OsuStrains> for PyStrains {
+             aim_no_sliders: Some(aim_no_sliders),
+             speed: Some(speed),
+             flashlight: Some(flashlight),
++            reading: Some(reading),
+             ..Self::default()
+         }
+     }

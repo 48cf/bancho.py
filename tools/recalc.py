@@ -3,21 +3,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import math
 import os
 import sys
 from collections.abc import Awaitable
 from collections.abc import Iterator
 from collections.abc import Sequence
 from dataclasses import dataclass
-from dataclasses import field
 from pathlib import Path
 from typing import Any
 from typing import TypeVar
 
 import databases
-from akatsuki_pp_py import Beatmap
-from akatsuki_pp_py import Calculator
 from redis import asyncio as aioredis
 
 sys.path.insert(0, os.path.abspath(os.pardir))
@@ -30,6 +26,8 @@ try:
     from app.constants.mods import Mods
     from app.constants.privileges import Privileges
     from app.objects.beatmap import ensure_osu_file_is_available
+    from app.usecases.performance import ScoreParams
+    from app.usecases.performance import calculate_performances
 except ModuleNotFoundError:
     print("\x1b[;91mMust run from tools/ directory\x1b[m")
     raise
@@ -45,7 +43,6 @@ BEATMAPS_PATH = Path.cwd() / ".data/osu"
 class Context:
     database: databases.Database
     redis: aioredis.Redis
-    beatmaps: dict[int, Beatmap] = field(default_factory=dict)
 
 
 def divide_chunks(values: list[T], n: int) -> Iterator[list[T]]:
@@ -58,28 +55,25 @@ async def recalculate_score(
     beatmap_path: Path,
     ctx: Context,
 ) -> None:
-    beatmap = ctx.beatmaps.get(score["map_id"])
-    if beatmap is None:
-        beatmap = Beatmap(path=str(beatmap_path))
-        ctx.beatmaps[score["map_id"]] = beatmap
-
-    calculator = Calculator(
-        mode=GameMode(score["mode"]).as_vanilla,
-        mods=score["mods"],
-        combo=score["max_combo"],
-        n_geki=score["ngeki"],  # Mania 320s
-        n300=score["n300"],
-        n_katu=score["nkatu"],  # Mania 200s, Catch tiny droplets
-        n100=score["n100"],
-        n50=score["n50"],
-        n_misses=score["nmiss"],
+    result = calculate_performances(
+        osu_file_path=str(beatmap_path),
+        scores=[
+            ScoreParams(
+                mode=GameMode(score["mode"]).as_vanilla,
+                mods=score["mods"],
+                combo=score["max_combo"],
+                ngeki=score["ngeki"],  # Mania 320s
+                n300=score["n300"],
+                nkatu=score["nkatu"],  # Mania 200s, Catch tiny droplets
+                n100=score["n100"],
+                n50=score["n50"],
+                nmiss=score["nmiss"],
+                legacy_total_score=score["score"],
+            ),
+        ],
     )
-    attrs = calculator.performance(beatmap)
 
-    new_pp: float = attrs.pp
-    if math.isnan(new_pp) or math.isinf(new_pp):
-        new_pp = 0.0
-
+    new_pp = result[0]["performance"]["pp"]
     new_pp = min(new_pp, 9999.999)
 
     await ctx.database.execute(
@@ -197,7 +191,7 @@ async def recalculate_mode_scores(mode: GameMode, ctx: Context) -> None:
         for row in await ctx.database.fetch_all(
             """\
             SELECT scores.id, scores.mode, scores.mods, scores.map_md5,
-              scores.pp, scores.acc, scores.max_combo,
+              scores.score, scores.pp, scores.acc, scores.max_combo,
               scores.ngeki, scores.n300, scores.nkatu, scores.n100, scores.n50, scores.nmiss,
               maps.id as `map_id`
             FROM scores
