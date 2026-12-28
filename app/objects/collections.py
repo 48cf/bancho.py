@@ -283,7 +283,13 @@ class Players(list[Player]):
             return
 
         super().remove(player)
-        del self._by_token[player.token]
+        # the token has already been invalidated when logging out,
+        # so it can't be used to find the entry.
+        self._by_token = {
+            token: other
+            for token, other in self._by_token.items()
+            if other is not player
+        }
         del self._by_id[player.id]
         del self._by_name[player.safe_name]
 
