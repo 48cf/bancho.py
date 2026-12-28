@@ -11,7 +11,9 @@ RUN apt update && apt install --no-install-recommends -y \
 COPY pyproject.toml poetry.lock ./
 RUN pip install -U pip poetry==2.2.1
 RUN poetry config virtualenvs.create false
-RUN poetry install --no-root
+# Without the development tools. Installing those replaces packages that Poetry
+# is using at that moment, which breaks the build.
+RUN poetry install --no-root --only main
 
 RUN apt update && \
     apt install -y default-mysql-client redis-tools
