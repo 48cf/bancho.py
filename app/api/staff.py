@@ -1,5 +1,6 @@
 """\
-The website's admin panel uses these endpoints to manage players.
+The website uses these endpoints to manage players, for its admin panel and for
+donors who change their own name.
 
 They are only for other services on the same private network. Every request
 needs the STAFF_API_KEY, and requests that came through nginx are refused.
@@ -121,6 +122,12 @@ class RenameRequest(StaffRequest):
     name: Text
 
 
+class OwnNameRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Text
+
+
 class DonorRequest(StaffRequest):
     # Nothing means that it never ends.
     days: int | None = Field(ge=1, le=3650)
@@ -224,15 +231,8 @@ async def unsilence(player_id: int, body: ReasonRequest) -> Response:
     return done()
 
 
-@router.post("/rename")
-async def rename(player_id: int, body: RenameRequest) -> Response:
-    staff, target = await load(
-        player_id,
-        body.staff_id,
-        Level.MODERATOR,
-        allow_self=True,
-    )
-    name, old_name = body.name, target.name
+async def change_name(staff: Player, target: Player, name: str) -> None:
+    old_name = target.name
 
     # Other alphabets have letters that look the same, which allows
     # pretending to be someone else.
@@ -243,7 +243,8 @@ async def rename(player_id: int, body: RenameRequest) -> Response:
     if name in app.settings.DISALLOWED_NAMES:
         raise problem("That name isn't allowed.")
     if name == old_name:
-        raise problem("That's already their name.")
+        whose = "your" if staff.id == target.id else "their"
+        raise problem(f"That's already {whose} name.")
 
     if make_safe_name(name) != target.safe_name:
         if await users_repo.fetch_one(name=name):
@@ -256,6 +257,34 @@ async def rename(player_id: int, body: RenameRequest) -> Response:
     if target in app.state.sessions.players:
         target.logout()
 
+
+@router.post("/rename")
+async def rename(player_id: int, body: RenameRequest) -> Response:
+    staff, target = await load(
+        player_id,
+        body.staff_id,
+        Level.MODERATOR,
+        allow_self=True,
+    )
+
+    await change_name(staff, target, body.name)
+    return done()
+
+
+@router.post("/own-name")
+async def own_name(player_id: int, body: OwnNameRequest) -> Response:
+    """The website only sends this for the player who is logged in there."""
+    player = await app.state.sessions.players.from_cache_or_sql(id=player_id)
+
+    if (
+        player is None
+        or player.id == BOT_ID
+        or player.restricted
+        or not player.priv & Privileges.DONATOR
+    ):
+        raise problem("Only donors can change their name.", status.HTTP_403_FORBIDDEN)
+
+    await change_name(player, player, body.name)
     return done()
 
 
