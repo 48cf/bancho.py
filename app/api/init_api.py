@@ -28,6 +28,7 @@ import app.utils
 from app.api import api_router  # type: ignore[attr-defined]
 from app.api import domains
 from app.api import middlewares
+from app.api import staff
 from app.logging import Ansi
 from app.logging import log
 from app.objects import collections
@@ -180,6 +181,9 @@ def init_routes(asgi_app: BanchoAPI) -> None:
 
         # bancho.py's developer-facing api
         asgi_app.host(f"api.{domain}", api_router)
+
+    # comes last, so that none of the public domains lead here
+    asgi_app.include_router(staff.router)
 
 
 def init_api() -> BanchoAPI:

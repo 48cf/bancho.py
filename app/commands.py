@@ -699,6 +699,12 @@ ACTION_STRINGS = {
     "silence": "Silenced for",
     "unsilence": "Unsilenced for",
     "note": "Note added:",
+    "rename": "Renamed:",
+    "picture": "Picture removed",
+    "about": "About text cleared",
+    "donor": "Given donor:",
+    "undonor": "Donor removed",
+    "role": "Staff role set to",
 }
 
 

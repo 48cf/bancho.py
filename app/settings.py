@@ -61,6 +61,11 @@ DISALLOW_INGAME_REGISTRATION = read_bool(os.environ["DISALLOW_INGAME_REGISTRATIO
 DISCORD_AUDIT_LOG_WEBHOOK = os.environ["DISCORD_AUDIT_LOG_WEBHOOK"]
 DISCORD_INVITE = os.environ["DISCORD_INVITE"]
 
+# lets the website manage players, disabled when unset
+STAFF_API_KEY = os.environ.get("STAFF_API_KEY") or None
+if STAFF_API_KEY is not None and len(STAFF_API_KEY) < 32:
+    raise ValueError("STAFF_API_KEY must have at least 32 characters")
+
 AUTOMATICALLY_REPORT_PROBLEMS = read_bool(os.environ["AUTOMATICALLY_REPORT_PROBLEMS"])
 
 LOG_WITH_COLORS = read_bool(os.environ["LOG_WITH_COLORS"])
